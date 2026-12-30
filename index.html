@@ -56,6 +56,91 @@
     }
     #btnInstall { background: #10b981; color: #052e16; }
     #btnDismiss { background: rgba(255,255,255,0.12); color: #e2e8f0; }
+
+    /* Exit Confirmation Modal */
+    #exitModalBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.48);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+    }
+    #exitModalBackdrop.show {
+      display: flex;
+      animation: fadeInExit 0.16s ease-out;
+    }
+    #exitModalCard {
+      width: 100%;
+      max-width: 340px;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 28px 22px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.30);
+      animation: popInExit 0.18s ease-out;
+    }
+    #exitIconRing {
+      width: 78px;
+      height: 78px;
+      margin: 0 auto 18px;
+      border-radius: 9999px;
+      border: 4px solid #f4c7a5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #exitModalText {
+      font-size: 15px;
+      line-height: 1.45;
+      font-weight: 500;
+      color: #475569;
+      margin-bottom: 22px;
+    }
+    #exitModalActions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .exit-btn {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .exit-btn:active {
+      transform: scale(0.97);
+    }
+    #btnExitNo {
+      background: #facc15;
+      color: #1e293b;
+    }
+    #btnExitNo:hover {
+      filter: brightness(0.95);
+    }
+    #btnExitYes {
+      background: #ea580c;
+      color: #ffffff;
+    }
+    #btnExitYes:hover {
+      filter: brightness(0.95);
+    }
+    @keyframes fadeInExit {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes popInExit {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
   </style>
 </head>
 <body>
@@ -70,6 +155,23 @@
     <span style="font-size:12px;font-weight:600;">Pasang aplikasi Coke Safety di layar utama</span>
     <button id="btnInstall" type="button">Install</button>
     <button id="btnDismiss" type="button">Tutup</button>
+  </div>
+
+  <!-- Popup Konfirmasi Keluar Aplikasi -->
+  <div id="exitModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="exitModalText">
+    <div id="exitModalCard">
+      <div id="exitIconRing" aria-hidden="true">
+        <svg width="10" height="40" viewBox="0 0 10 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2.5" y="1" width="5" height="25" rx="2.5" fill="#f4b183"/>
+          <circle cx="5" cy="34.5" r="3.2" fill="#f4b183"/>
+        </svg>
+      </div>
+      <p id="exitModalText">Apakah anda yakin ingin keluar dari aplikasi?</p>
+      <div id="exitModalActions">
+        <button id="btnExitNo" class="exit-btn" type="button">Tidak</button>
+        <button id="btnExitYes" class="exit-btn" type="button">Ya, Keluar</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -110,6 +212,88 @@
     window.addEventListener('appinstalled', function() {
       if (banner) banner.style.display = 'none';
     });
+
+    // ==================== KONFIRMASI KELUAR SAAT TEKAN TOMBOL BACK ====================
+    (function() {
+      var modal = document.getElementById('exitModalBackdrop');
+      var btnNo = document.getElementById('btnExitNo');
+      var btnYes = document.getElementById('btnExitYes');
+      var allowExit = false;
+      var modalOpen = false;
+
+      function armExitGuard() {
+        if (allowExit) return;
+        try {
+          if (!history.state || !history.state.cokeExitGuard) {
+            history.pushState({ cokeExitGuard: true }, '', window.location.href);
+          }
+        } catch (err) {}
+      }
+
+      function showExitModal() {
+        if (!modal) return;
+        modalOpen = true;
+        modal.classList.add('show');
+      }
+
+      function hideExitModal() {
+        if (!modal) return;
+        modalOpen = false;
+        modal.classList.remove('show');
+        armExitGuard();
+      }
+
+      // Pasang pengaman riwayat saat aplikasi dibuka & saat interaksi pertama
+      armExitGuard();
+      window.addEventListener('load', armExitGuard);
+      ['touchstart', 'pointerdown', 'click', 'keydown'].forEach(function(evt) {
+        window.addEventListener(evt, armExitGuard, { passive: true });
+      });
+
+      window.addEventListener('popstate', function() {
+        if (allowExit) return;
+        if (!modalOpen) {
+          showExitModal();
+          // Re-push guard agar tombol Back kedua tidak langsung menutup tanpa pilihan
+          try {
+            history.pushState({ cokeExitGuard: true }, '', window.location.href);
+          } catch (err) {}
+        } else {
+          hideExitModal();
+        }
+      });
+
+      if (btnNo) {
+        btnNo.addEventListener('click', function() {
+          hideExitModal();
+        });
+      }
+
+      if (btnYes) {
+        btnYes.addEventListener('click', function() {
+          allowExit = true;
+          if (modal) modal.classList.remove('show');
+          // Mundur keluar dari state pengaman & halaman aplikasi
+          try {
+            history.go(-2);
+          } catch (err) {
+            history.back();
+          }
+          setTimeout(function() {
+            try { window.close(); } catch (err) {}
+          }, 150);
+        });
+      }
+
+      // Mengetuk area luar kartu modal = batal keluar (tetap di aplikasi)
+      if (modal) {
+        modal.addEventListener('click', function(e) {
+          if (e.target === modal) {
+            hideExitModal();
+          }
+        });
+      }
+    })();
   </script>
 </body>
 </html>
