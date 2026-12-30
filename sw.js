@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coke-safety-pwa-v8';
+const CACHE_NAME = 'coke-safety-pwa-v9';
 const SHELL_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
