@@ -57,33 +57,34 @@
     #btnInstall { background: #10b981; color: #052e16; }
     #btnDismiss { background: rgba(255,255,255,0.12); color: #e2e8f0; }
 
-    /* Exit Confirmation Modal */
+    /* Exit Confirmation Modal (tanpa backdrop-filter agar hit-test tombol selalu 100% responsif di atas iframe) */
     #exitModalBackdrop {
       position: fixed;
-      inset: 0;
-      z-index: 99999;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 2147483647;
       display: none;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: rgba(0, 0, 0, 0.48);
-      backdrop-filter: blur(2px);
-      -webkit-backdrop-filter: blur(2px);
+      background: rgba(15, 23, 42, 0.62);
+      pointer-events: auto;
       touch-action: manipulation;
     }
     #exitModalBackdrop.show {
       display: flex;
-      animation: fadeInExit 0.14s ease-out;
     }
     #exitModalCard {
       width: 100%;
       max-width: 340px;
       background: #ffffff;
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 28px 22px 24px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.30);
-      animation: popInExit 0.16s ease-out;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
     }
     #exitIconRing {
       width: 78px;
@@ -111,15 +112,16 @@
     .exit-btn {
       border: 0;
       border-radius: 8px;
-      min-width: 108px;
-      padding: 12px 20px;
+      min-width: 112px;
+      padding: 13px 20px;
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
+      pointer-events: auto;
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
-      transition: transform 0.08s ease, filter 0.12s ease;
+      transition: transform 0.08s ease;
     }
     .exit-btn:active {
       transform: scale(0.95);
@@ -131,14 +133,6 @@
     #btnExitYes {
       background: #ea580c;
       color: #ffffff;
-    }
-    @keyframes fadeInExit {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-    @keyframes popInExit {
-      from { opacity: 0; transform: scale(0.92); }
-      to { opacity: 1; transform: scale(1); }
     }
   </style>
 </head>
@@ -212,103 +206,101 @@
       if (banner) banner.style.display = 'none';
     });
 
-    // ==================== KONFIRMASI KELUAR SAAT TEKAN TOMBOL BACK ====================
+    // ==================== PENGAMAN TOMBOL BACK (STABIL 2-SLOT HISTORY) ====================
     (function() {
+      var frame = document.getElementById('gasFrame');
       var modal = document.getElementById('exitModalBackdrop');
-      var card = document.getElementById('exitModalCard');
       var btnNo = document.getElementById('btnExitNo');
       var btnYes = document.getElementById('btnExitYes');
       var allowExit = false;
       var modalOpen = false;
-      var lastBtnActionTs = 0;
 
-      function armExitGuard() {
-        if (allowExit || modalOpen) return;
+      // Setup tepat 2 slot riwayat: cokeRoot -> cokeGuard
+      function initGuard() {
         try {
-          if (!history.state || !history.state.cokeExitGuard) {
-            history.pushState({ cokeExitGuard: true }, '', window.location.href);
+          if (!history.state || (!history.state.cokeRoot && !history.state.cokeGuard)) {
+            history.replaceState({ cokeRoot: true }, '');
+            history.pushState({ cokeGuard: true }, '');
+          } else if (history.state.cokeRoot) {
+            history.pushState({ cokeGuard: true }, '');
           }
         } catch (err) {}
+      }
+
+      function ensureGuard() {
+        if (allowExit || modalOpen) return;
+        try {
+          if (!history.state || !history.state.cokeGuard) {
+            history.pushState({ cokeGuard: true }, '');
+          }
+        } catch (err) {}
+      }
+
+      function setFrameInteractive(enabled) {
+        if (frame) {
+          frame.style.pointerEvents = enabled ? 'auto' : 'none';
+        }
       }
 
       function showExitModal() {
         if (!modal) return;
         modalOpen = true;
+        setFrameInteractive(false);
         modal.classList.add('show');
       }
 
-      function onCancelExit(e) {
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        var now = Date.now();
-        if (now - lastBtnActionTs < 350) return;
-        lastBtnActionTs = now;
+      function closeModalAndStay() {
         modalOpen = false;
         if (modal) modal.classList.remove('show');
-        setTimeout(armExitGuard, 60);
+        setFrameInteractive(true);
+        ensureGuard();
       }
 
-      function onConfirmExit(e) {
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        var now = Date.now();
-        if (now - lastBtnActionTs < 350) return;
-        lastBtnActionTs = now;
+      function confirmExit() {
         allowExit = true;
         modalOpen = false;
         if (modal) modal.classList.remove('show');
-        // Tutup jendela PWA standalone atau mundur keluar riwayat halaman
+        setFrameInteractive(true);
+        // Coba tutup jendela PWA standalone; jika masih terbuka mundur keluar
         try { window.close(); } catch (err) {}
         setTimeout(function() {
           try {
-            if (window.history.length > 1) {
-              window.history.back();
-            } else {
-              window.location.href = 'about:blank';
-            }
+            history.back();
           } catch (err) {}
-        }, 80);
+        }, 60);
       }
 
-      armExitGuard();
-      window.addEventListener('load', armExitGuard);
+      initGuard();
 
-      // Saat user menekan tombol Back di Android
       window.addEventListener('popstate', function() {
         if (allowExit) return;
         if (!modalOpen) {
           showExitModal();
         } else {
-          // Menekan Back saat modal sedang terbuka = tutup modal & tetap di aplikasi
-          modalOpen = false;
-          if (modal) modal.classList.remove('show');
-          setTimeout(armExitGuard, 60);
+          // Tekan Back saat popup sedang tampil = batal keluar
+          closeModalAndStay();
         }
       });
 
-      if (card) {
-        card.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
-        card.addEventListener('click', function(e) { e.stopPropagation(); });
+      if (btnNo) {
+        btnNo.addEventListener('click', function(e) {
+          e.stopPropagation();
+          closeModalAndStay();
+        });
       }
 
-      if (btnNo) {
-        btnNo.addEventListener('touchend', onCancelExit, { passive: false });
-        btnNo.addEventListener('click', onCancelExit);
-      }
       if (btnYes) {
-        btnYes.addEventListener('touchend', onConfirmExit, { passive: false });
-        btnYes.addEventListener('click', onConfirmExit);
+        btnYes.addEventListener('click', function(e) {
+          e.stopPropagation();
+          confirmExit();
+        });
       }
+
       if (modal) {
-        modal.addEventListener('touchend', function(e) {
-          if (e.target === modal) onCancelExit(e);
-        }, { passive: false });
         modal.addEventListener('click', function(e) {
-          if (e.target === modal) onCancelExit(e);
+          if (e.target === modal) {
+            closeModalAndStay();
+          }
         });
       }
     })();
