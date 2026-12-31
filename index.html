@@ -60,73 +60,6 @@
     }
     #btnInstall { background: #10b981; color: #052e16; }
     #btnDismiss { background: rgba(255,255,255,0.12); color: #e2e8f0; }
-
-    /* Exit Modal: iframe diset visibility:hidden saat modal aktif agar terhindar dari bug hit-test OOPIF Chromium/Edge */
-    #exitModalBackdrop {
-      position: fixed;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      left: 0;
-      z-index: 2147483647;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: #0f172a;
-    }
-    #exitModalCard {
-      width: 100%;
-      max-width: 340px;
-      background: #ffffff;
-      border-radius: 14px;
-      padding: 28px 22px 24px;
-      text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.40);
-    }
-    #exitIconRing {
-      width: 78px;
-      height: 78px;
-      margin: 0 auto 18px;
-      border-radius: 9999px;
-      border: 4px solid #f4c7a5;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    #exitModalText {
-      font-size: 15px;
-      line-height: 1.45;
-      font-weight: 500;
-      color: #475569;
-      margin-bottom: 22px;
-    }
-    #exitModalActions {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-    }
-    .exit-btn {
-      border: 0;
-      border-radius: 8px;
-      min-width: 112px;
-      padding: 13px 20px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-    #btnExitNo {
-      background: #facc15;
-      color: #1e293b;
-    }
-    #btnExitYes {
-      background: #ea580c;
-      color: #ffffff;
-    }
   </style>
 </head>
 <body>
@@ -141,23 +74,6 @@
     <span style="font-size:12px;font-weight:600;">Pasang aplikasi Coke Safety di layar utama</span>
     <button id="btnInstall" type="button">Install</button>
     <button id="btnDismiss" type="button">Tutup</button>
-  </div>
-
-  <!-- Popup Konfirmasi Keluar Aplikasi -->
-  <div id="exitModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="exitModalText">
-    <div id="exitModalCard">
-      <div id="exitIconRing" aria-hidden="true">
-        <svg width="10" height="40" viewBox="0 0 10 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="2.5" y="1" width="5" height="25" rx="2.5" fill="#f4b183"/>
-          <circle cx="5" cy="34.5" r="3.2" fill="#f4b183"/>
-        </svg>
-      </div>
-      <p id="exitModalText">Apakah anda yakin ingin keluar dari aplikasi?</p>
-      <div id="exitModalActions">
-        <button id="btnExitNo" class="exit-btn" type="button">Tidak</button>
-        <button id="btnExitYes" class="exit-btn" type="button">Ya, Keluar</button>
-      </div>
-    </div>
   </div>
 
   <script>
@@ -199,16 +115,13 @@
       if (banner) banner.style.display = 'none';
     });
 
-    // ==================== PENGAMAN TOMBOL BACK ANTI-FREEZE (VISIBILITY ISOLATION) ====================
+    // ==================== PENGAMAN TOMBOL BACK NATIVE (BEBAS FREEZE) ====================
+    // Menggunakan dialog native browser/OS agar kebal dari bug hit-test / freeze
+    // Microsoft Edge & Chrome Android di atas iframe Google Apps Script.
     (function() {
-      var frame = document.getElementById('gasFrame');
-      var modal = document.getElementById('exitModalBackdrop');
-      var btnNo = document.getElementById('btnExitNo');
-      var btnYes = document.getElementById('btnExitYes');
       var allowExit = false;
-      var modalOpen = false;
 
-      function pushGuard() {
+      function arm() {
         try {
           if (!history.state || history.state.k !== 'guard') {
             history.pushState({ k: 'guard' }, '');
@@ -216,58 +129,30 @@
         } catch (err) {}
       }
 
-      function hideModal() {
-        modalOpen = false;
-        if (modal) modal.style.display = 'none';
-        // Munculkan kembali iframe secara instan tanpa reload data!
-        if (frame) frame.style.visibility = 'visible';
-      }
-
-      function showModal() {
-        modalOpen = true;
-        // Sembunyikan sementara lapisan iframe dari hit-test browser agar tombol 100% responsif
-        if (frame) frame.style.visibility = 'hidden';
-        if (modal) modal.style.display = 'flex';
-      }
-
       window.addEventListener('pageshow', function() {
         allowExit = false;
-        hideModal();
         try {
           history.replaceState({ k: 'root' }, '');
-          pushGuard();
+          arm();
         } catch (err) {}
       });
 
       try {
         history.replaceState({ k: 'root' }, '');
-        pushGuard();
+        arm();
       } catch (err) {}
 
       window.addEventListener('popstate', function() {
         if (allowExit) return;
-        if (!modalOpen) {
-          showModal();
+        var keluar = window.confirm('Apakah anda yakin ingin keluar dari aplikasi?');
+        if (keluar) {
+          allowExit = true;
+          try { window.close(); } catch (err) {}
+          try { history.back(); } catch (err) {}
         } else {
-          hideModal();
-          pushGuard();
+          arm();
         }
       });
-
-      btnNo.onclick = function() {
-        hideModal();
-        pushGuard();
-      };
-
-      btnYes.onclick = function() {
-        allowExit = true;
-        modalOpen = false;
-        if (modal) modal.style.display = 'none';
-        try { window.close(); } catch (err) {}
-        setTimeout(function() {
-          try { history.back(); } catch (err) {}
-        }, 50);
-      };
     })();
   </script>
 </body>
