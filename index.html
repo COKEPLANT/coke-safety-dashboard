@@ -8,6 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Coke Safety" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>Coke Plant Safety Dashboard</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
@@ -60,6 +63,31 @@
     }
     #btnInstall { background: #10b981; color: #052e16; }
     #btnDismiss { background: rgba(255,255,255,0.12); color: #e2e8f0; }
+
+    /* Toast non-blocking untuk Double-Tap Back (tidak pernah menghalangi sentuhan) */
+    #exitToast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 10000;
+      background: rgba(15, 23, 42, 0.94);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.1px;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    #exitToast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
   </style>
 </head>
 <body>
@@ -76,10 +104,17 @@
     <button id="btnDismiss" type="button">Tutup</button>
   </div>
 
+  <div id="exitToast" role="status" aria-live="polite">Tekan Back sekali lagi untuk keluar</div>
+
   <script>
+    // Registrasi Service Worker + paksa cek versi baru
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js').catch(function() {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then(function(reg) {
+            if (reg && reg.update) reg.update();
+          })
+          .catch(function() {});
       });
     }
 
@@ -115,13 +150,24 @@
       if (banner) banner.style.display = 'none';
     });
 
-    // ==================== PENGAMAN TOMBOL BACK NATIVE (BEBAS FREEZE) ====================
-    // Menggunakan dialog native browser/OS agar kebal dari bug hit-test / freeze
-    // Microsoft Edge & Chrome Android di atas iframe Google Apps Script.
+    // ==================== DOUBLE-TAP BACK TO EXIT (v12) ====================
+    // Tanpa popup modal & tanpa window.confirm() -> 100% bebas freeze/nyangkut
     (function() {
+      var toast = document.getElementById('exitToast');
+      var toastTimer = null;
+      var lastBackTs = 0;
       var allowExit = false;
 
-      function arm() {
+      function showToast() {
+        if (!toast) return;
+        toast.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function() {
+          toast.classList.remove('show');
+        }, 2500);
+      }
+
+      function armGuard() {
         try {
           if (!history.state || history.state.k !== 'guard') {
             history.pushState({ k: 'guard' }, '');
@@ -129,28 +175,32 @@
         } catch (err) {}
       }
 
-      window.addEventListener('pageshow', function() {
+      function resetHistory() {
         allowExit = false;
+        lastBackTs = 0;
         try {
           history.replaceState({ k: 'root' }, '');
-          arm();
+          armGuard();
         } catch (err) {}
-      });
+      }
 
-      try {
-        history.replaceState({ k: 'root' }, '');
-        arm();
-      } catch (err) {}
+      window.addEventListener('pageshow', resetHistory);
+      resetHistory();
 
       window.addEventListener('popstate', function() {
         if (allowExit) return;
-        var keluar = window.confirm('Apakah anda yakin ingin keluar dari aplikasi?');
-        if (keluar) {
+        var now = Date.now();
+        if (now - lastBackTs < 2500) {
           allowExit = true;
+          if (toast) toast.classList.remove('show');
           try { window.close(); } catch (err) {}
-          try { history.back(); } catch (err) {}
+          setTimeout(function() {
+            try { history.back(); } catch (err) {}
+          }, 50);
         } else {
-          arm();
+          lastBackTs = now;
+          showToast();
+          setTimeout(armGuard, 50);
         }
       });
     })();

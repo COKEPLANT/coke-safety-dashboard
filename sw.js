@@ -1,5 +1,5 @@
-const CACHE_NAME = 'coke-safety-pwa-v11';
-const SHELL_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'coke-safety-pwa-v12';
+const SHELL_FILES = ['./manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,7 +20,14 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) {
-    return; // Selalu langsung ke jaringan untuk Google Apps Script & Drive
+    return;
+  }
+  // index.html & sw.js selalu ambil dari jaringan dulu agar update langsung masuk
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/')) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request))
+    );
+    return;
   }
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
