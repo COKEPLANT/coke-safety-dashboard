@@ -61,7 +61,7 @@
     #btnInstall { background: #10b981; color: #052e16; }
     #btnDismiss { background: rgba(255,255,255,0.12); color: #e2e8f0; }
 
-    /* Exit Modal ultra-ringan: tanpa blur/animasi agar tidak pernah freeze di Edge/Chrome Android */
+    /* Exit Modal: iframe diset visibility:hidden saat modal aktif agar terhindar dari bug hit-test OOPIF Chromium/Edge */
     #exitModalBackdrop {
       position: fixed;
       top: 0;
@@ -73,7 +73,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: rgba(15, 23, 42, 0.60);
+      background: #0f172a;
     }
     #exitModalCard {
       width: 100%;
@@ -82,7 +82,7 @@
       border-radius: 14px;
       padding: 28px 22px 24px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.40);
     }
     #exitIconRing {
       width: 78px;
@@ -199,8 +199,9 @@
       if (banner) banner.style.display = 'none';
     });
 
-    // ==================== PENGAMAN TOMBOL BACK ULTRA-RINGAN ====================
+    // ==================== PENGAMAN TOMBOL BACK ANTI-FREEZE (VISIBILITY ISOLATION) ====================
     (function() {
+      var frame = document.getElementById('gasFrame');
       var modal = document.getElementById('exitModalBackdrop');
       var btnNo = document.getElementById('btnExitNo');
       var btnYes = document.getElementById('btnExitYes');
@@ -218,14 +219,17 @@
       function hideModal() {
         modalOpen = false;
         if (modal) modal.style.display = 'none';
+        // Munculkan kembali iframe secara instan tanpa reload data!
+        if (frame) frame.style.visibility = 'visible';
       }
 
       function showModal() {
         modalOpen = true;
+        // Sembunyikan sementara lapisan iframe dari hit-test browser agar tombol 100% responsif
+        if (frame) frame.style.visibility = 'hidden';
         if (modal) modal.style.display = 'flex';
       }
 
-      // Reset bersih saat halaman baru dibuka atau kembali dari background (bfcache)
       window.addEventListener('pageshow', function() {
         allowExit = false;
         hideModal();
@@ -245,33 +249,24 @@
         if (!modalOpen) {
           showModal();
         } else {
-          // Tekan Back kedua saat popup sedang tampil = tutup popup saja
           hideModal();
           pushGuard();
         }
       });
 
-      btnNo.onclick = function(e) {
-        if (e) e.stopPropagation();
+      btnNo.onclick = function() {
         hideModal();
         pushGuard();
       };
 
-      btnYes.onclick = function(e) {
-        if (e) e.stopPropagation();
+      btnYes.onclick = function() {
         allowExit = true;
-        hideModal();
+        modalOpen = false;
+        if (modal) modal.style.display = 'none';
         try { window.close(); } catch (err) {}
         setTimeout(function() {
           try { history.back(); } catch (err) {}
         }, 50);
-      };
-
-      modal.onclick = function(e) {
-        if (e.target === modal) {
-          hideModal();
-          pushGuard();
-        }
       };
     })();
   </script>
